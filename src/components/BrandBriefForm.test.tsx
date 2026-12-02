@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import BrandBriefForm from "./BrandBriefForm";
 
@@ -106,6 +106,22 @@ describe("BrandBriefForm", () => {
     consoleSpy.mockRestore();
   });
 
+  it("keeps a status region mounted before restore and populates it after restore", () => {
+    const { unmount } = render(<BrandBriefForm />);
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/restored your last brief\./i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start fresh/i })).not.toBeInTheDocument();
+
+    unmount();
+
+    localStorage.setItem("brief:last", JSON.stringify({ brandName: "Northstar" }));
+    render(<BrandBriefForm />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/restored your last brief\./i);
+    expect(screen.getByRole("button", { name: /start fresh/i })).toBeInTheDocument();
+  });
+
   it("restores a saved brief into the fields and shows the restored notice", () => {
     localStorage.setItem(
       "brief:last",
@@ -122,8 +138,9 @@ describe("BrandBriefForm", () => {
 
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent(/restored your last brief\./i);
-    const startFreshButton = within(status).getByRole("button", { name: /start fresh/i });
+    const startFreshButton = screen.getByRole("button", { name: /start fresh/i });
     expect(startFreshButton).toHaveAttribute("type", "button");
+    expect(status).not.toContainElement(startFreshButton);
 
     expect(screen.getByLabelText(/brand name/i)).toHaveValue("Northstar");
     expect(screen.getByLabelText(/industry\/niche/i)).toHaveValue("Wellness");
@@ -146,11 +163,12 @@ describe("BrandBriefForm", () => {
     render(<BrandBriefForm />);
 
     expect(screen.getByLabelText(/brand name/i)).toHaveValue("Northstar");
-    const status = screen.getByRole("status");
-    fireEvent.click(within(status).getByRole("button", { name: /start fresh/i }));
+    fireEvent.click(screen.getByRole("button", { name: /start fresh/i }));
 
     expect(localStorage.getItem("brief:last")).toBeNull();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/restored your last brief\./i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start fresh/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
     expect(screen.getByLabelText(/industry\/niche/i)).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
@@ -162,7 +180,9 @@ describe("BrandBriefForm", () => {
 
     const { unmount } = render(<BrandBriefForm />);
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/restored your last brief\./i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start fresh/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
 
@@ -179,7 +199,9 @@ describe("BrandBriefForm", () => {
 
     render(<BrandBriefForm />);
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/restored your last brief\./i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start fresh/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
   });
@@ -201,5 +223,38 @@ describe("BrandBriefForm", () => {
     fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "" } });
     vi.advanceTimersByTime(500);
     expect(localStorage.getItem("brief:last")).toBeNull();
+  });
+
+  it("flushes pending autosave immediately on unmount", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<BrandBriefForm />);
+
+    fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "Solstice" } });
+    expect(localStorage.getItem("brief:last")).toBeNull();
+
+    unmount();
+    expect(JSON.parse(localStorage.getItem("brief:last") ?? "null")).toMatchObject({
+      brandName: "Solstice",
+    });
+
+    const { unmount: unmountCleared } = render(<BrandBriefForm />);
+    fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "" } });
+    expect(localStorage.getItem("brief:last")).not.toBeNull();
+
+    unmountCleared();
+    expect(localStorage.getItem("brief:last")).toBeNull();
+  });
+
+  it("flushes pending autosave immediately on window pagehide", () => {
+    vi.useFakeTimers();
+    render(<BrandBriefForm />);
+
+    fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "Aurora" } });
+    expect(localStorage.getItem("brief:last")).toBeNull();
+
+    fireEvent(window, new Event("pagehide"));
+    expect(JSON.parse(localStorage.getItem("brief:last") ?? "null")).toMatchObject({
+      brandName: "Aurora",
+    });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -50,7 +50,32 @@ export default function BrandBriefForm() {
   const [showRestoredNotice, setShowRestoredNotice] = useState(false);
   const firstErrorRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLFieldSetElement | null>(null);
   const autosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSnapshotRef = useRef<Partial<FormValues> | null>(null);
   const isResettingRef = useRef(false);
+
+  const cancelPendingAutosave = useCallback(() => {
+    if (autosaveTimeoutRef.current) {
+      clearTimeout(autosaveTimeoutRef.current);
+      autosaveTimeoutRef.current = null;
+    }
+    pendingSnapshotRef.current = null;
+  }, []);
+
+  const flushPendingAutosave = useCallback(() => {
+    if (!autosaveTimeoutRef.current || !pendingSnapshotRef.current) return;
+
+    clearTimeout(autosaveTimeoutRef.current);
+    autosaveTimeoutRef.current = null;
+
+    const snapshot = pendingSnapshotRef.current;
+    pendingSnapshotRef.current = null;
+
+    if (isBriefEmpty(snapshot)) {
+      clearLastBrief();
+    } else {
+      saveLastBrief(snapshot);
+    }
+  }, []);
 
   const {
     register,
@@ -91,29 +116,24 @@ export default function BrandBriefForm() {
         clearTimeout(autosaveTimeoutRef.current);
       }
 
-      const snapshot: Partial<FormValues> = {
+      pendingSnapshotRef.current = {
         ...values,
         personalityTraits: values.personalityTraits?.filter(
           (trait): trait is (typeof personalityTraits)[number] => Boolean(trait),
         ),
       };
 
-      autosaveTimeoutRef.current = setTimeout(() => {
-        if (isBriefEmpty(snapshot)) {
-          clearLastBrief();
-        } else {
-          saveLastBrief(snapshot);
-        }
-      }, AUTOSAVE_DEBOUNCE_MS);
+      autosaveTimeoutRef.current = setTimeout(flushPendingAutosave, AUTOSAVE_DEBOUNCE_MS);
     });
+
+    window.addEventListener("pagehide", flushPendingAutosave);
 
     return () => {
       subscription.unsubscribe();
-      if (autosaveTimeoutRef.current) {
-        clearTimeout(autosaveTimeoutRef.current);
-      }
+      window.removeEventListener("pagehide", flushPendingAutosave);
+      flushPendingAutosave();
     };
-  }, [watch]);
+  }, [watch, flushPendingAutosave]);
 
   useEffect(() => {
     if (errors.brandName) {
@@ -164,10 +184,7 @@ export default function BrandBriefForm() {
       return;
     }
 
-    if (autosaveTimeoutRef.current) {
-      clearTimeout(autosaveTimeoutRef.current);
-      autosaveTimeoutRef.current = null;
-    }
+    cancelPendingAutosave();
 
     console.log("Brand brief data:", parsed.data);
   const newBoardId = crypto.randomUUID();
@@ -179,10 +196,7 @@ export default function BrandBriefForm() {
   };
 
   const handleStartFresh = () => {
-    if (autosaveTimeoutRef.current) {
-      clearTimeout(autosaveTimeoutRef.current);
-      autosaveTimeoutRef.current = null;
-    }
+    cancelPendingAutosave();
     clearLastBrief();
     isResettingRef.current = true;
     reset(DEFAULT_VALUES);
@@ -211,17 +225,20 @@ export default function BrandBriefForm() {
         <p className="text-sm text-zinc-600">Shape your brand story with the essentials before you start the AI workflow.</p>
       </div>
 
-      {showRestoredNotice ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-700"
-        >
-          <span>Restored your last brief.</span>
+      <div
+        className={
+          showRestoredNotice
+            ? "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-700"
+            : "sr-only"
+        }
+      >
+        <p role="status">{showRestoredNotice ? "Restored your last brief." : null}</p>
+        {showRestoredNotice ? (
           <Button type="button" variant="outline" size="sm" onClick={handleStartFresh}>
             Start fresh
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
