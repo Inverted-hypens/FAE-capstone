@@ -10,43 +10,110 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 
 import { briefSchema as formSchema, personalityTraits, type Brief as FormValues } from "@/lib/brief";
-import { saveBrief } from "@/lib/brief-storage";
+import { clearLastBrief, readLastBrief, saveBrief, saveLastBrief } from "@/lib/brief-storage";
+
+const AUTOSAVE_DEBOUNCE_MS = 500;
+
+const DEFAULT_VALUES: FormValues = {
+  brandName: "",
+  industry: "",
+  description: "",
+  audience: "",
+  goals: "",
+  competitors: "",
+  personalityTraits: [],
+  keywords: "",
+  colors: "",
+};
+
+function isBriefEmpty(values: Partial<FormValues>): boolean {
+  if (Array.isArray(values.personalityTraits) && values.personalityTraits.length > 0) {
+    return false;
+  }
+
+  return (
+    !values.brandName?.trim() &&
+    !values.industry?.trim() &&
+    !values.description?.trim() &&
+    !values.audience?.trim() &&
+    !values.goals?.trim() &&
+    !values.competitors?.trim() &&
+    !values.keywords?.trim() &&
+    !values.colors?.trim()
+  );
+}
 
 export default function BrandBriefForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [boardId, setBoardId] = useState<string | null>(null);
+  const [showRestoredNotice, setShowRestoredNotice] = useState(false);
   const firstErrorRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLFieldSetElement | null>(null);
+  const autosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isResettingRef = useRef(false);
 
   const {
     register,
     handleSubmit,
     setValue,
     watch,
+    reset,
     formState: { errors },
     clearErrors,
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      brandName: "",
-      industry: "",
-      description: "",
-      audience: "",
-      goals: "",
-      competitors: "",
-      personalityTraits: [],
-      keywords: "",
-      colors: "",
-    },
+    defaultValues: DEFAULT_VALUES,
   });
 
-  // eslint-disable-next-line react-hooks/incompatible-library
   const descriptionValue = watch("description") ?? "";
   const keywordsValue = watch("keywords") ?? "";
   const selectedTraits = watch("personalityTraits") ?? [];
 
   const descriptionCount = descriptionValue.length;
   const keywordCount = keywordsValue.split(/\s+/).filter(Boolean).length;
+
+  useEffect(() => {
+    const saved = readLastBrief();
+    if (!saved) return;
+
+    isResettingRef.current = true;
+    reset({ ...DEFAULT_VALUES, ...saved });
+    isResettingRef.current = false;
+    setShowRestoredNotice(true);
+  }, [reset]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const subscription = watch((values) => {
+      if (isResettingRef.current) return;
+
+      if (autosaveTimeoutRef.current) {
+        clearTimeout(autosaveTimeoutRef.current);
+      }
+
+      const snapshot: Partial<FormValues> = {
+        ...values,
+        personalityTraits: values.personalityTraits?.filter(
+          (trait): trait is (typeof personalityTraits)[number] => Boolean(trait),
+        ),
+      };
+
+      autosaveTimeoutRef.current = setTimeout(() => {
+        if (isBriefEmpty(snapshot)) {
+          clearLastBrief();
+        } else {
+          saveLastBrief(snapshot);
+        }
+      }, AUTOSAVE_DEBOUNCE_MS);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      if (autosaveTimeoutRef.current) {
+        clearTimeout(autosaveTimeoutRef.current);
+      }
+    };
+  }, [watch]);
 
   useEffect(() => {
     if (errors.brandName) {
@@ -97,12 +164,34 @@ export default function BrandBriefForm() {
       return;
     }
 
+    if (autosaveTimeoutRef.current) {
+      clearTimeout(autosaveTimeoutRef.current);
+      autosaveTimeoutRef.current = null;
+    }
+
     console.log("Brand brief data:", parsed.data);
   const newBoardId = crypto.randomUUID();
   saveBrief(newBoardId, parsed.data);
+  saveLastBrief(parsed.data);
   setBoardId(newBoardId);
     setIsSubmitting(false);
     setIsSuccess(true);
+  };
+
+  const handleStartFresh = () => {
+    if (autosaveTimeoutRef.current) {
+      clearTimeout(autosaveTimeoutRef.current);
+      autosaveTimeoutRef.current = null;
+    }
+    clearLastBrief();
+    isResettingRef.current = true;
+    reset(DEFAULT_VALUES);
+    isResettingRef.current = false;
+    clearErrors();
+    setIsSuccess(false);
+    setBoardId(null);
+    setShowRestoredNotice(false);
+    (document.getElementById("brandName") as HTMLInputElement | null)?.focus();
   };
 
   const toggleTrait = (trait: (typeof personalityTraits)[number]) => {
@@ -121,6 +210,18 @@ export default function BrandBriefForm() {
         <h1 className="text-3xl font-semibold tracking-tight text-zinc-950">Create a concise brand brief</h1>
         <p className="text-sm text-zinc-600">Shape your brand story with the essentials before you start the AI workflow.</p>
       </div>
+
+      {showRestoredNotice ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-700"
+        >
+          <span>Restored your last brief.</span>
+          <Button type="button" variant="outline" size="sm" onClick={handleStartFresh}>
+            Start fresh
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">

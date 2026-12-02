@@ -1,8 +1,16 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import BrandBriefForm from "./BrandBriefForm";
 
 describe("BrandBriefForm", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows validation errors for empty submit and focuses the first invalid field", async () => {
     render(<BrandBriefForm />);
 
@@ -69,7 +77,7 @@ describe("BrandBriefForm", () => {
     expect(await screen.findByText(/enter exactly 3 keywords/i)).toBeInTheDocument();
   });
 
-  it("submits successfully and logs parsed data for a valid form", async () => {
+  it("submits successfully, logs parsed data, and saves to brief:last for a valid form", async () => {
     const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     render(<BrandBriefForm />);
 
@@ -86,6 +94,112 @@ describe("BrandBriefForm", () => {
 
     await waitFor(() => expect(consoleSpy).toHaveBeenCalled());
     expect(screen.getByText(/brand brief submitted successfully/i)).toBeInTheDocument();
+
+    const saved = JSON.parse(localStorage.getItem("brief:last") ?? "null");
+    expect(saved).toMatchObject({
+      brandName: "Northstar",
+      industry: "Wellness",
+      personalityTraits: ["modern", "friendly"],
+      keywords: "calm focus clarity",
+    });
+
     consoleSpy.mockRestore();
+  });
+
+  it("restores a saved brief into the fields and shows the restored notice", () => {
+    localStorage.setItem(
+      "brief:last",
+      JSON.stringify({
+        brandName: "Northstar",
+        industry: "Wellness",
+        description: "Calm modern living.",
+        personalityTraits: ["modern", "not-a-trait"],
+        unknownField: "should-be-dropped",
+      }),
+    );
+
+    render(<BrandBriefForm />);
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/restored your last brief\./i);
+    const startFreshButton = within(status).getByRole("button", { name: /start fresh/i });
+    expect(startFreshButton).toHaveAttribute("type", "button");
+
+    expect(screen.getByLabelText(/brand name/i)).toHaveValue("Northstar");
+    expect(screen.getByLabelText(/industry\/niche/i)).toHaveValue("Wellness");
+    expect(screen.getByLabelText(/one-sentence description/i)).toHaveValue("Calm modern living.");
+    expect(screen.getByLabelText(/target audience/i)).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: /modern/i })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /friendly/i })).not.toBeChecked();
+  });
+
+  it("empties the fields, hides the notice, focuses brand name, and clears storage on Start fresh", () => {
+    localStorage.setItem(
+      "brief:last",
+      JSON.stringify({
+        brandName: "Northstar",
+        industry: "Wellness",
+        personalityTraits: ["modern"],
+      }),
+    );
+
+    render(<BrandBriefForm />);
+
+    expect(screen.getByLabelText(/brand name/i)).toHaveValue("Northstar");
+    const status = screen.getByRole("status");
+    fireEvent.click(within(status).getByRole("button", { name: /start fresh/i }));
+
+    expect(localStorage.getItem("brief:last")).toBeNull();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
+    expect(screen.getByLabelText(/industry\/niche/i)).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
+    expect(screen.getByLabelText(/brand name/i)).toHaveFocus();
+  });
+
+  it("ignores malformed stored values and keeps the form empty without a notice", () => {
+    localStorage.setItem("brief:last", "{not valid json");
+
+    const { unmount } = render(<BrandBriefForm />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
+
+    unmount();
+
+    localStorage.setItem(
+      "brief:last",
+      JSON.stringify({
+        brandName: 123,
+        personalityTraits: ["invalid-trait"],
+        extra: "ignored",
+      }),
+    );
+
+    render(<BrandBriefForm />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/brand name/i)).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: /modern/i })).not.toBeChecked();
+  });
+
+  it("autosaves while typing after debounce and clears storage when all fields are emptied", () => {
+    vi.useFakeTimers();
+    render(<BrandBriefForm />);
+
+    fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "Solstice" } });
+
+    vi.advanceTimersByTime(499);
+    expect(localStorage.getItem("brief:last")).toBeNull();
+
+    vi.advanceTimersByTime(1);
+    expect(JSON.parse(localStorage.getItem("brief:last") ?? "null")).toMatchObject({
+      brandName: "Solstice",
+    });
+
+    fireEvent.change(screen.getByLabelText(/brand name/i), { target: { value: "" } });
+    vi.advanceTimersByTime(500);
+    expect(localStorage.getItem("brief:last")).toBeNull();
   });
 });
