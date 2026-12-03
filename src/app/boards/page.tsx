@@ -3,7 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 export default function BoardsPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-8 text-center space-y-4">
         <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
           No boards yet

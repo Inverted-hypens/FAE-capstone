@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-2xl space-y-6 text-center">
         <h1 className="font-heading text-4xl font-semibold tracking-tight text-foreground">
           Find your brand&apos;s true north
@@ -13,7 +13,9 @@ export default function Home() {
           creative directions for your brand.
         </p>
         <div>
-          <Button render={<Link href="/brief" />}>Start your brief</Button>
+          <Link href="/brief" className={buttonVariants()}>
+            Start your brief
+          </Link>
         </div>
       </div>
     </main>

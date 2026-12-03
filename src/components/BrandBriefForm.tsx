@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -289,8 +290,9 @@ export default function BrandBriefForm() {
             {personalityTraits.map((trait) => {
               const checked = selectedTraits.includes(trait);
               return (
-                <label key={trait} className={`flex cursor-pointer items-center rounded-full border px-3 py-2 text-sm transition ${checked ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-300 bg-white text-zinc-700"}`}>
+                <label key={trait} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 ${checked ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-300 bg-white text-zinc-700"}`}>
                   <input type="checkbox" className="sr-only" checked={checked} onChange={() => toggleTrait(trait)} />
+                  {checked ? <Check aria-hidden="true" className="size-3.5" /> : null}
                   <span>{trait}</span>
                 </label>
               );

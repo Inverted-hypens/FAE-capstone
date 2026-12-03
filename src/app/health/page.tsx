@@ -50,7 +50,7 @@ export default async function HealthPage() {
   const status = await getHealthStatus();
 
   return (
-    <main className="flex min-h-screen flex-1 items-center justify-center bg-background px-4 py-12">
+    <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-1 items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
           Health Check
