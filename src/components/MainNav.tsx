@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const navLinks = [
   { href: "/", label: "Home" },
   { href: "/brief", label: "Brief" },
-  { href: "/results/demo", label: "Results" },
+  { href: "/results/demo", label: "Results", matchPrefix: "/results" },
   { href: "/boards", label: "Boards" },
   { href: "/health", label: "Health" },
 ];
@@ -20,14 +20,16 @@ export default function MainNav() {
         const isActive =
           link.href === "/"
             ? pathname === "/"
-            : pathname === link.href || pathname.startsWith(`${link.href}/`);
+            : link.matchPrefix
+              ? pathname.startsWith(link.matchPrefix)
+              : pathname === link.href || pathname.startsWith(`${link.href}/`);
 
         return (
           <Link
             key={link.href}
             href={link.href}
             aria-current={isActive ? "page" : undefined}
-            className="text-sm text-foreground hover:text-muted-foreground"
+            className="text-sm text-foreground hover:text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:underline aria-[current=page]:underline-offset-4"
           >
             {link.label}
           </Link>
