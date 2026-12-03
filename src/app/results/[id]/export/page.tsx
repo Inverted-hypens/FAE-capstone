@@ -6,7 +6,7 @@ export default async function ExportPage({
   const { id } = await params;
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-2xl space-y-2 text-center">
         <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
           Export view for board {id}
