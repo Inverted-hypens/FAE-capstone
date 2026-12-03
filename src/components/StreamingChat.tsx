@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { ArrowDown, ArrowUp, Square } from "lucide-react";
-import { Streamdown } from "streamdown";
 import { BrandDirectionToolPart } from "@/components/BrandDirectionCard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,6 +14,68 @@ import { cn } from "@/lib/utils";
 import type { Brief } from "@/lib/brief";
 
 type ToolPart = Parameters<typeof BrandDirectionToolPart>[0]["part"];
+
+let streamdownLoaded = false;
+const streamdownListeners = new Set<() => void>();
+
+function subscribeStreamdown(listener: () => void) {
+  streamdownListeners.add(listener);
+  return () => {
+    streamdownListeners.delete(listener);
+  };
+}
+
+function getStreamdownLoaded() {
+  return streamdownLoaded;
+}
+
+const Streamdown = dynamic(
+  () =>
+    import("streamdown").then((mod) => {
+      streamdownLoaded = true;
+      streamdownListeners.forEach((listener) => listener());
+      return mod.Streamdown;
+    }),
+  { ssr: false, loading: () => null },
+);
+
+function MarkdownHeading3({
+  children,
+  className,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return <h3 className={className}>{children}</h3>;
+}
+
+const markdownComponents = {
+  h1: MarkdownHeading3,
+  h2: MarkdownHeading3,
+};
+
+function MarkdownText({
+  text,
+  isAnimating,
+}: {
+  text: string;
+  isAnimating: boolean;
+}) {
+  const loaded = useSyncExternalStore(
+    subscribeStreamdown,
+    getStreamdownLoaded,
+    () => false,
+  );
+
+  return (
+    <>
+      {!loaded ? <p className="whitespace-pre-wrap">{text}</p> : null}
+      <Streamdown isAnimating={isAnimating} controls={false} components={markdownComponents}>
+        {text}
+      </Streamdown>
+    </>
+  );
+}
 
 /** Shown in the assistant bubble until the first token arrives. */
 function ThinkingDots() {
@@ -147,6 +209,7 @@ export default function StreamingChat({ brief, boardId }: { brief: Brief; boardI
       aria-label="Brand strategist chat"
       className="flex h-[calc(100dvh-14rem)] min-h-[26rem] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card"
     >
+      <h2 className="sr-only">Brand strategist chat</h2>
       <div className="flex justify-end border-b border-border px-3 py-1.5">
         <Button
           variant="ghost"
@@ -206,9 +269,7 @@ export default function StreamingChat({ brief, boardId }: { brief: Brief; boardI
                     return isLiveAssistant && !part.text ? (
                       <ThinkingDots key={index} />
                     ) : (
-                      <Streamdown key={index} isAnimating={isLiveAssistant} controls={false}>
-                        {part.text}
-                      </Streamdown>
+                      <MarkdownText key={index} text={part.text} isAnimating={isLiveAssistant} />
                     );
                   }
                   if (part.type === "tool-generateBrandDirection") {
